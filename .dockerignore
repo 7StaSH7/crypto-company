@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+node_modules
+**/node_modules
+**/dist
+coverage
+*.log
+logs
+**/logs
+config
+auths
+**/auths
+secrets
+cli-proxy-api

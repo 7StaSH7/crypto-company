@@ -1,0 +1,90 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-crypto_company}
+      POSTGRES_USER: ${POSTGRES_USER:-crypto_company}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-15432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    environment:
+      PORT: "3001"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-crypto_company}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-crypto_company}
+      ETHEREUM_CHAIN_ID: ${ETHEREUM_CHAIN_ID:-1}
+      ETHEREUM_RPC_URL: ${ETHEREUM_RPC_URL:-}
+      ERC4337_BUNDLER_URL: ${ERC4337_BUNDLER_URL:-}
+      ONE_INCH_API_KEY: ${ONE_INCH_API_KEY:-}
+      ZERO_X_API_KEY: ${ZERO_X_API_KEY:-}
+      PARASWAP_API_KEY: ${PARASWAP_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      TRUSTED_CATALOG_KEYS: ${TRUSTED_CATALOG_KEYS:-}
+      TRUSTED_ADVISORY_KEYS: ${TRUSTED_ADVISORY_KEYS:-}
+      SESSION_COOKIE_SECRET: ${SESSION_COOKIE_SECRET:-}
+      SESSION_ENCRYPTION_KEY: ${SESSION_ENCRYPTION_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+    ports:
+      - "127.0.0.1:${SERVER_HOST_PORT:-13001}:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "process.exit((await fetch('http://127.0.0.1:3001/health/live')).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    environment:
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-13000}:3000"
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "process.exit((await fetch('http://127.0.0.1:3000/')).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  cli-proxy-api:
+    image: ${CLI_PROXY_API_IMAGE:-eceasy/cli-proxy-api:v7.2.92}
+    profiles: ["subscriptions"]
+    ports:
+      - "127.0.0.1:${CLI_PROXY_API_HOST_PORT:-18317}:8317"
+      - "127.0.0.1:${CLI_PROXY_GEMINI_CALLBACK_HOST_PORT:-18085}:8085"
+      - "127.0.0.1:${CLI_PROXY_CLAUDE_CALLBACK_HOST_PORT:-11455}:1455"
+      - "127.0.0.1:${CLI_PROXY_CODEX_CALLBACK_HOST_PORT:-15454}:54545"
+      - "127.0.0.1:${CLI_PROXY_QWEN_CALLBACK_HOST_PORT:-15112}:51121"
+      - "127.0.0.1:${CLI_PROXY_IFLOW_CALLBACK_HOST_PORT:-11451}:11451"
+    volumes:
+      - ${CLI_PROXY_CONFIG_PATH:-./cli-proxy-api/config.yaml}:/CLIProxyAPI/config.yaml:ro
+      - cli_proxy_auth:/root/.cli-proxy-api
+      - cli_proxy_logs:/CLIProxyAPI/logs
+
+volumes:
+  postgres_data:
+  cli_proxy_auth:
+  cli_proxy_logs:
